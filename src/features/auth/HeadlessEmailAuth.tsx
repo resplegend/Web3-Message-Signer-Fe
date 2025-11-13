@@ -1,172 +1,79 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  useConnectWithOtp,
-  useDynamicContext,
-  useEmbeddedWallet,
-  useIsLoggedIn,
-} from "@dynamic-labs/sdk-react-core";
-import { EmbeddedWalletChainEnum } from "@dynamic-labs/sdk-api-core";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 
-type Step = "email" | "otp";
+import { useHeadlessEmailAuth } from "./hooks/useHeadlessEmailAuth";
 
 export function HeadlessEmailAuth() {
-  const isLoggedIn = useIsLoggedIn();
-  const { user, handleLogOut } = useDynamicContext();
-  const { connectWithEmail, verifyOneTimePassword, retryOneTimePassword } =
-    useConnectWithOtp();
   const {
-    createOrRestoreSession,
-    createEmbeddedWallet,
-    createEmbeddedWalletAccount,
-    userHasEmbeddedWallet,
+    isLoggedIn,
+    user,
+    step,
+    status,
+    info,
+    error,
     isLoadingEmbeddedWallet,
-  } = useEmbeddedWallet();
-
-  const preferredChain = useMemo(
-    () => [EmbeddedWalletChainEnum.Evm],
-    []
-  );
-
-  const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [status, setStatus] = useState<"idle" | "sending" | "verifying">(
-    "idle"
-  );
-  const [info, setInfo] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const reset = () => {
-    setStep("email");
-    setCode("");
-    setStatus("idle");
-    setInfo(null);
-    setError(null);
-  };
-
-  const handleSendEmail = async () => {
-    setError(null);
-    if (!email) {
-      setError("Please enter your email.");
-      return;
-    }
-    setStatus("sending");
-    try {
-      await connectWithEmail(email);
-      setStep("otp");
-      setInfo(`We sent a verification code to ${email}.`);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to start email login.";
-      setError(message);
-    } finally {
-      setStatus("idle");
-    }
-  };
-
-  const handleVerifyCode = async () => {
-    setError(null);
-    if (!code) {
-      setError("Enter the 6-digit verification code.");
-      return;
-    }
-    setStatus("verifying");
-    try {
-      await verifyOneTimePassword(code);
-
-      try {
-        await createOrRestoreSession({ oneTimeCode: code });
-      } catch {
-        await createOrRestoreSession();
-      }
-
-      if (!userHasEmbeddedWallet()) {
-        await createEmbeddedWallet(preferredChain);
-        await createEmbeddedWalletAccount({ chain: EmbeddedWalletChainEnum.Evm });
-      }
-
-      setInfo("Verification successful. You're ready to sign messages.");
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Verification failed.";
-      setError(message);
-    } finally {
-      setStatus("idle");
-      setCode("");
-    }
-  };
-
-  const handleResend = async () => {
-    setError(null);
-    try {
-      await retryOneTimePassword();
-      setInfo("A new verification code has been sent.");
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to resend the code.";
-      setError(message);
-    }
-  };
+    hasEmbeddedWallet,
+    email,
+    setEmail,
+    code,
+    setCode,
+    sendEmail,
+    verifyCode,
+    resendCode,
+    resetToEmailStep,
+    signOut,
+  } = useHeadlessEmailAuth();
 
   if (isLoggedIn) {
     return (
-      <div className="rounded-[26px] border border-[color:var(--card-border)] bg-[var(--card-bg)] p-6 shadow-[0_15px_45px_-28px_rgba(15,23,42,0.4)] transition-colors">
-        <p className="text-sm text-[color:var(--muted)]">
-          Signed in as{" "}
-          <span className="font-semibold text-[color:var(--muted-strong)]">
-            {user?.email ?? user?.username ?? "wallet user"}
-          </span>
-        </p>
-        <p className="mt-2 text-xs text-[color:var(--muted-light)]">
-          Embedded wallet status:{" "}
-          {isLoadingEmbeddedWallet
-            ? "Loading..."
-            : userHasEmbeddedWallet()
-            ? "Ready"
-            : "Unavailable"}
-        </p>
-        <button
-          type="button"
-          className="mt-4 text-sm font-medium text-[color:var(--accent)] transition hover:opacity-80"
-          onClick={() => {
-            reset();
-            void handleLogOut();
-          }}
-        >
+      <Card className="space-y-3 border-[color:var(--card-border)]/70 bg-[color:var(--card-bg)] px-6 py-7">
+        <div className="space-y-2 text-sm text-[color:var(--muted)]">
+          <p>
+            Signed in as <span className="font-semibold text-[color:var(--muted-strong)]">{user?.email ?? user?.username ?? "wallet user"}</span>
+          </p>
+          <p className="text-xs text-[color:var(--muted)]">
+            Embedded wallet status:{" "}
+            {isLoadingEmbeddedWallet ? "Loading..." : hasEmbeddedWallet ? "Ready" : "Unavailable"}
+          </p>
+        </div>
+        <Button variant="neutral" className="text-xs" onClick={signOut}>
           Sign in with a different email
-        </button>
-      </div>
+        </Button>
+      </Card>
     );
   }
 
   return (
-    <div className="w-full max-w-xl space-y-8 rounded-[28px] border border-[color:var(--card-border)] bg-[var(--card-bg)] px-8 py-10 shadow-[0_25px_70px_-38px_rgba(15,23,42,0.45)] transition-colors sm:px-12">
-      <div className="space-y-5">
+    <Card className="space-y-7 px-6 py-8 sm:px-10">
+      <header className="space-y-4">
         <span className="inline-flex items-center rounded-full border border-[color:var(--card-border)] bg-[color:var(--accent-soft)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.3em] text-[color:var(--accent)]">
           Step one
         </span>
-        <h2 className="text-[27px] font-semibold leading-snug text-[color:var(--muted-strong)] sm:text-[30px]">
-          Connect your Dynamic embedded wallet
-        </h2>
-        <p className="text-sm leading-relaxed text-[color:var(--muted)] sm:text-[15px]">
-          Enter your email to receive a verification code. This flow uses the
-          headless Dynamic embedded wallet APIs—no out-of-the-box widget.
-        </p>
-      </div>
+        <div className="space-y-2">
+          <h2 className="text-[26px] font-semibold text-[color:var(--muted-strong)] sm:text-[28px]">
+            Connect your Dynamic embedded wallet
+          </h2>
+          <p className="text-sm leading-relaxed text-[color:var(--muted)] sm:text-[15px]">
+            Enter your email to receive a verification code. This flow uses the
+            headless Dynamic embedded wallet APIs—no out-of-the-box widget.
+          </p>
+        </div>
+      </header>
 
       {step === "email" && (
         <form
           className="space-y-6"
           onSubmit={(event) => {
             event.preventDefault();
-            void handleSendEmail();
+            void sendEmail();
           }}
         >
           <label className="flex flex-col gap-2 text-sm font-semibold text-[color:var(--muted-strong)]">
             <span>Email</span>
-            <input
+            <Input
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -175,15 +82,16 @@ export function HeadlessEmailAuth() {
             />
           </label>
 
-          <div>
-            <button
+          <div className="space-y-3">
+            <Button
               type="submit"
-              className="btn-base btn-primary w-full"
+              variant="primary"
+              className="w-full"
               disabled={status === "sending"}
             >
               {status === "sending" ? "Sending..." : "Send verification code"}
-            </button>
-            <p className="mt-2 text-xs text-[color:var(--muted)]">
+            </Button>
+            <p className="text-xs text-[color:var(--muted)] mt-3">
               We&apos;ll send a 6-digit OTP to this email address.
             </p>
           </div>
@@ -195,45 +103,46 @@ export function HeadlessEmailAuth() {
           className="space-y-6"
           onSubmit={(event) => {
             event.preventDefault();
-            void handleVerifyCode();
+            void verifyCode();
           }}
         >
           <label className="flex flex-col gap-2 text-sm font-semibold text-[color:var(--muted-strong)]">
             <span>Verification code</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={8}
+            <Input
               value={code}
               onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))}
+              maxLength={8}
+              inputMode="numeric"
               placeholder="000000"
+              className="tracking-[0.3em] text-center"
             />
           </label>
 
           <div className="flex items-center justify-between text-xs text-[color:var(--muted)]">
             <button
               type="button"
-              onClick={handleResend}
+              onClick={() => void resendCode()}
               className="font-semibold text-[color:var(--accent)] transition hover:opacity-80"
             >
               Resend code
             </button>
             <button
               type="button"
-              onClick={reset}
+              onClick={resetToEmailStep}
               className="font-semibold text-[color:var(--muted)] transition hover:opacity-80"
             >
               Start over
             </button>
           </div>
 
-          <button
+          <Button
             type="submit"
-            className="btn-base btn-success w-full"
+            variant="success"
+            className="w-full"
             disabled={status === "verifying"}
           >
             {status === "verifying" ? "Verifying..." : "Verify & continue"}
-          </button>
+          </Button>
         </form>
       )}
 
@@ -248,7 +157,7 @@ export function HeadlessEmailAuth() {
           {error}
         </p>
       )}
-    </div>
+    </Card>
   );
 }
 

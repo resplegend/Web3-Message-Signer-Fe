@@ -1,136 +1,59 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
-import { useDynamicContext } from "@dynamic-labs/sdk-react-core";
-import { useIsLoggedIn } from "@dynamic-labs/sdk-react-core";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Textarea } from "@/components/ui/Textarea";
 
-import {
-  postVerifySignature,
-  type VerifySignatureResponse,
-} from "@/lib/api/client";
-import { useSignatureHistory } from "@/stores/signatureHistory";
-import { cn } from "@/lib/utils/cn";
+import { useMessageSigner } from "./hooks/useMessageSigner";
 
 export function MessageSigner() {
-  const isLoggedIn = useIsLoggedIn();
-  const { primaryWallet } = useDynamicContext();
-
-  const addHistoryEntry = useSignatureHistory((state) => state.addEntry);
-
-  const [message, setMessage] = useState("");
-  const [status, setStatus] = useState<
-    "idle" | "signing" | "verifying" | "error" | "success"
-  >("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<VerifySignatureResponse | null>(null);
-
-  const canSign = useMemo(
-    () => Boolean(isLoggedIn && primaryWallet?.signMessage),
-    [isLoggedIn, primaryWallet]
-  );
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
-    setResult(null);
-
-    if (!message.trim()) {
-      setError("Enter a message to sign.");
-      return;
-    }
-
-    if (!primaryWallet || !primaryWallet.signMessage) {
-      setError("No wallet available to sign the message.");
-      return;
-    }
-
-    let outcome: typeof status = "idle";
-    try {
-      setStatus("signing");
-      const signature = await primaryWallet.signMessage(message.trim());
-
-      if (!signature) {
-        throw new Error("Failed to produce a signature.");
-      }
-
-      setStatus("verifying");
-      const verification = await postVerifySignature({
-        message: message.trim(),
-        signature,
-      });
-
-      outcome = "success";
-      setStatus("success");
-      setResult(verification);
-
-      addHistoryEntry({
-        id: crypto.randomUUID(),
-        message: message.trim(),
-        signature,
-        timestamp: new Date().toISOString(),
-        verification,
-      });
-
-      setMessage("");
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to sign message.";
-      setError(message);
-      outcome = "error";
-      setStatus("error");
-      return;
-    } finally {
-      if (outcome !== "error") {
-        setTimeout(() => setStatus("idle"), 800);
-      }
-    }
-  };
+  const { message, setMessage, status, error, result, canSign, submit } = useMessageSigner();
 
   return (
-    <section className="w-full rounded-[28px] border border-[color:var(--card-border)] bg-[var(--card-bg)] p-6 shadow-[0_20px_60px_-35px_rgba(15,23,42,0.45)] transition-colors">
-      <header className="space-y-3">
+    <Card className="px-6 py-7">
+      <header className="space-y-2">
         <p className="text-[11px] uppercase tracking-[0.3em] text-[color:var(--accent)]">
           Step two
         </p>
         <h2 className="text-[26px] font-semibold text-[color:var(--muted-strong)]">
           Sign a message
         </h2>
-        <p className="text-sm leading-relaxed text-[color:var(--muted)]">
+        <p className="text-sm text-[color:var(--muted)]">
           Provide any message to sign with your embedded wallet. The signature is
           verified on the backend and saved locally for reference.
         </p>
       </header>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit} autoComplete="off">
+      <form
+        className="mt-5 space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+        autoComplete="off"
+      >
         <label className="flex flex-col gap-2 text-sm font-semibold text-[color:var(--muted-strong)]">
           <span>Message</span>
-          <textarea
+          <Textarea
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             placeholder="Type anything you'd like to sign..."
-            rows={5}
-            className="min-h-[150px] w-full resize-y rounded-2xl border border-[color:var(--card-border)] bg-[var(--card-bg)] px-4 py-3 text-sm text-[color:var(--muted-strong)]"
+            className="min-h-[150px] resize-y"
           />
         </label>
 
-        <button
+        <Button
           type="submit"
+          variant={status === "success" ? "success" : status === "signing" || status === "verifying" ? "neutral" : "primary"}
+          className="w-full"
           disabled={!canSign || status === "signing" || status === "verifying"}
-          className={cn(
-            "btn-base w-full",
-            status === "success"
-              ? "btn-success"
-              : status === "signing" || status === "verifying"
-              ? "btn-neutral"
-              : "btn-primary"
-          )}
         >
           {status === "signing" && "Signing..."}
           {status === "verifying" && "Verifying signature..."}
           {status === "success" && "Signature verified"}
           {status === "idle" && "Sign & verify"}
           {status === "error" && "Try again"}
-        </button>
+        </Button>
       </form>
 
       {error && (
@@ -167,7 +90,7 @@ export function MessageSigner() {
           )}
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 

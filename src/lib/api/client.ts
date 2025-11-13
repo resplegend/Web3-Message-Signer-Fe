@@ -26,7 +26,7 @@ export async function postVerifySignature(
   payload: VerifySignaturePayload
 ): Promise<VerifySignatureResponse> {
   const { data } = await api.post<VerifySignatureResponse>(
-    "/verify-signature",
+    "/api/verify-signature",
     payload
   );
 
